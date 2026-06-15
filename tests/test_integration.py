@@ -14,7 +14,7 @@ def test_full_pipeline_integration(mock_ticker):
     }, index=pd.date_range('2024-01-01', periods=30))
     mock_ticker.return_value.history.return_value = mock_history
 
-    # Fundamentals: Stable company
+    # Fundamentals: Stable company (Need at least 2 quarters)
     mock_ticker.return_value.quarterly_balance_sheet = pd.DataFrame({
         '2023-12-31': [1000, 1000],
         '2023-09-30': [1000, 1000]
@@ -32,7 +32,10 @@ def test_full_pipeline_integration(mock_ticker):
 
     # 2. Run Pipeline
     ticker_data = get_ticker_data("STABLE")
-    h = calculate_h_from_fundamentals(ticker_data['fundamentals'])
+    
+    # Get latest from history
+    latest_fundamentals = ticker_data['fundamental_history'].iloc[0].to_dict()
+    h = calculate_h_from_fundamentals(latest_fundamentals)
     omega_metrics = calculate_omega_metrics(h)
 
     # 3. Assertions

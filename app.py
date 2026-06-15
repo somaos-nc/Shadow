@@ -1,7 +1,8 @@
 import streamlit as st
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from data.ingestion import get_ticker_data
+import pandas as pd
+import data.ingestion
 from core.dasn import calculate_h_from_fundamentals
 from core.fisher_coherence import calculate_omega_metrics
 
@@ -14,8 +15,8 @@ st.set_page_config(
 st.title("SIRIAQ: Structural Shadow Divergence App")
 st.markdown(r"""
 **The Illusion vs. The Reality**
-Overlaying Market Price with the Organizational Structural
-Health Index ($\Omega$).
+Overlaying Market Price with the Historical Organizational
+Structural Health Index ($\Omega$).
 """)
 
 # Sidebar
@@ -25,29 +26,37 @@ ticker_symbol = st.sidebar.text_input("Enter Ticker Symbol", value="AAPL")
 if st.sidebar.button("Analyze"):
     with st.spinner(f"Resonating with {ticker_symbol} coherence field..."):
         try:
-            # Force reload of modules to ensure the process uses latest logic
+            # Force reload of modules
             import importlib
             import core.dasn
             import core.fisher_coherence
-            import data.ingestion
             importlib.reload(core.dasn)
             importlib.reload(core.fisher_coherence)
             importlib.reload(data.ingestion)
-            
-            # 1. Ingestion - No cache to ensure fresh resonance
-            def fetch_data(symbol):
-                return data.ingestion.get_ticker_data(symbol)
 
-            data = fetch_data(ticker_symbol)
-            prices = data['prices']
-            fundamentals = data['fundamentals']
+            # 1. Ingestion
+            raw_data = data.ingestion.get_ticker_data(ticker_symbol)
+            prices = raw_data['prices']
+            fundamental_history = raw_data['fundamental_history']
 
-            # 2. Processing
-            h = calculate_h_from_fundamentals(fundamentals)
-            omega_metrics = calculate_omega_metrics(h)
-            omega_score = omega_metrics['omega_score']
+            # 2. Process History
+            omega_history = []
+            for date, row in fundamental_history.iterrows():
+                h = calculate_h_from_fundamentals(row.to_dict())
+                omega_metrics = calculate_omega_metrics(h)
+                omega_history.append({
+                    'date': date,
+                    'H': h,
+                    'Omega': omega_metrics['omega_score']
+                })
 
-            # 3. Metrics Display
+            df_omega = pd.DataFrame(omega_history)
+            df_omega = df_omega.set_index('date').sort_index()
+
+            # 3. Metrics Display (Current)
+            latest_omega = df_omega['Omega'].iloc[-1]
+            latest_h = df_omega['H'].iloc[-1]
+
             col1, col2, col3 = st.columns(3)
             with col1:
                 current_price = prices['Close'].iloc[-1]
@@ -55,18 +64,17 @@ if st.sidebar.button("Analyze"):
             with col2:
                 st.metric(
                     r"Structural Shadow ($\Omega$)",
-                    f"{omega_score:.1f}/100"
+                    f"{latest_omega:.1f}/100"
                 )
             with col3:
                 st.metric(
                     r"Hamiltonian Disruption ($H$)",
-                    f"{h:.3f}",
-                    delta=f"{h:.3f}",
+                    f"{latest_h:.3f}",
+                    delta=f"{latest_h:.3f}",
                     delta_color="inverse"
                 )
 
             # 4. Visualization
-            # Create figure with secondary y-axis
             fig = make_subplots(specs=[[{"secondary_y": True}]])
 
             # Price Line
@@ -79,12 +87,13 @@ if st.sidebar.button("Analyze"):
                 secondary_y=False,
             )
 
-            # Omega Line (Current value as a baseline)
+            # Omega Line (Stepped)
             fig.add_trace(
                 go.Scatter(
-                    x=prices.index, y=[omega_score] * len(prices),
+                    x=df_omega.index, y=df_omega['Omega'],
                     name="Shadow Ω (The Reality)",
-                    line=dict(color='gold', width=3, dash='dash')
+                    line=dict(color='gold', width=3, shape='hv'),
+                    mode='lines+markers'
                 ),
                 secondary_y=True,
             )
@@ -106,13 +115,14 @@ if st.sidebar.button("Analyze"):
 
             # 5. Interpretation
             st.subheader("Divergence Signature")
-            if h < 0.3 and current_price < (prices.mean()['Close']):
+            avg_p = prices['Close'].mean()
+            if latest_h < 0.3 and current_price < avg_p:
                 st.success(
                     "**Adaptive Signature Detected:** "
                     "Price is depressed but Ω is high. Strong negentropic "
                     "emergence; potential deep value."
                 )
-            elif h > 0.6 and current_price > (prices.mean()['Close'] * 1.2):
+            elif latest_h > 0.6 and current_price > (avg_p * 1.2):
                 st.error(
                     "**Bubble Signature Detected:** "
                     "Price is skyrocketing while Ω indicates high "

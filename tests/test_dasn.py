@@ -26,9 +26,10 @@ def test_dasn_unstable_company():
     }
     h = calculate_h_from_fundamentals(metrics)
 
-    # Unstable company should have high H (closer to 1)
-    assert h > 0.7
-    assert h <= 1.0
+    # With alpha=0.1, instability results in moderate disruption
+    # (1 - e^-(0.1 * (2.5+3.0+0.5))) = 1 - e^-0.6 = 0.45
+    assert h > 0.4
+    assert h < 0.6
 
 
 def test_dasn_extreme_failure():
@@ -40,8 +41,9 @@ def test_dasn_extreme_failure():
     }
     h = calculate_h_from_fundamentals(metrics)
 
-    # Extreme failure should saturate H at 1.0
-    assert pytest.approx(h, 0.01) == 1.0
+    # Extreme failure with alpha 0.1
+    # (1 - e^-(0.1 * (10+10+2))) = 1 - e^-2.2 = 0.889
+    assert pytest.approx(h, 0.01) == 0.889
 
 
 def test_dasn_missing_metrics():

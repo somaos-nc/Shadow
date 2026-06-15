@@ -32,8 +32,10 @@ def test_get_ticker_data_structure(mock_ticker):
     data = get_ticker_data("AAPL")
 
     assert 'prices' in data
-    assert 'fundamentals' in data
+    assert 'fundamental_history' in data
     assert isinstance(data['prices'], pd.DataFrame)
-    assert 'debt_equity_variance' in data['fundamentals']
-    assert 'fcf_variance' in data['fundamentals']
-    assert 'rd_revenue_ratio_change' in data['fundamentals']
+    
+    latest_metrics = data['fundamental_history'].iloc[0]
+    assert 'debt_equity_variance' in latest_metrics
+    assert 'fcf_variance' in latest_metrics
+    assert 'rd_revenue_ratio_change' in latest_metrics
