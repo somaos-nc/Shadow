@@ -16,12 +16,23 @@ def get_ticker_data(symbol: str) -> dict:
 
     # 1. Price History
     prices = ticker.history(period="2y")
+    if prices.empty:
+        raise ValueError(f"No price data found for {symbol}")
 
     # 2. Fundamentals
     # yf returns columns newest -> oldest.
     bs = ticker.quarterly_balance_sheet.T
     cf = ticker.quarterly_cashflow.T
     income = ticker.quarterly_financials.T
+
+    if bs.empty or cf.empty or income.empty:
+        return {
+            'prices': prices,
+            'fundamental_history': pd.DataFrame(
+                columns=['debt_equity_variance', 'fcf_variance',
+                         'rd_revenue_ratio_change']
+            )
+        }
 
     # 3. Calculate Quarterly Metrics for each point in time
     # Debt to Equity
@@ -42,34 +53,55 @@ def get_ticker_data(symbol: str) -> dict:
     rd_rev_ratio = (rd / rev).fillna(0.0)
 
     # 4. Generate Time Series of H and Omega
-    # We iterate through available quarters to build a history
     history = []
 
-    # We need at least 2 quarters to calculate variance/change
-    for i in range(len(de_ratio) - 1):
-        # We look 'back' from this quarter to get variance
-        window_de = de_ratio.iloc[i:i+4]
-        window_fcf = fcf.iloc[i:i+4]
+    # We iterate through the dates in de_ratio (the primary index)
+    dates = de_ratio.index
+    n_dates = len(dates)
+
+    for i in range(n_dates):
+        current_date = dates[i]
+
+        # Rolling window for variance (up to 4 points)
+        window_de = de_ratio.iloc[i:min(i + 4, n_dates)]
+        window_fcf = fcf.iloc[i:min(i + 4, n_dates)]
 
         # Instability Vectors
-        de_var = float(window_de.std() / (window_de.mean() + 1e-6)) \
-            if len(window_de) > 1 else 0.0
-        fcf_var = float(window_fcf.std() / (abs(window_fcf.mean()) + 1e-6)) \
-            if len(window_fcf) > 1 else 0.0
+        if len(window_de) > 1:
+            de_var = float(window_de.std() / (window_de.mean() + 1e-6))
+        else:
+            de_var = 0.0
 
-        # Innovation change
-        innovation_change = float(
-            rd_rev_ratio.iloc[i] - rd_rev_ratio.iloc[i + 1]
-        )
+        if len(window_fcf) > 1:
+            fcf_var = float(window_fcf.std() / (abs(window_fcf.mean()) + 1e-6))
+        else:
+            fcf_var = 0.0
+
+        # Innovation change (current - previous in chronological time)
+        innovation_change = 0.0
+        # Check if i and i+1 are within bounds of rd_rev_ratio
+        if i < len(rd_rev_ratio) and (i + 1) < len(rd_rev_ratio):
+            innovation_change = float(
+                rd_rev_ratio.iloc[i] - rd_rev_ratio.iloc[i + 1]
+            )
 
         history.append({
-            'date': de_ratio.index[i],
+            'date': current_date,
             'debt_equity_variance': de_var,
             'fcf_variance': fcf_var,
             'rd_revenue_ratio_change': innovation_change
         })
 
+    # Convert to DataFrame
+    if not history:
+        df_history = pd.DataFrame(
+            columns=['debt_equity_variance', 'fcf_variance',
+                     'rd_revenue_ratio_change']
+        )
+    else:
+        df_history = pd.DataFrame(history).set_index('date')
+
     return {
         'prices': prices,
-        'fundamental_history': pd.DataFrame(history).set_index('date')
+        'fundamental_history': df_history
     }
